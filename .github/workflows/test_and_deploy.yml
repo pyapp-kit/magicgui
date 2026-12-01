@@ -141,7 +141,7 @@ jobs:
       dependency-ref: ${{ matrix.package-version }}
       dependency-extras: ${{ matrix.package-extras || '' }}
       dependency-group: ${{ matrix.package-group || '' }}
-      qt: pyqt5
+      qt: ${{ matrix.qt }}
       python-version: ${{ matrix.python-version || '3.11' }}
       post-install-cmd: "python -m pip install pytest-pretty lxml_html_clean" # just for napari
       pytest-args: ${{ matrix.pytest-args }}
@@ -152,15 +152,19 @@ jobs:
           - package: napari/napari
             python-version: "3.13"
             package-group: testing
+            qt: pyqt6
             pytest-args: src/napari/_tests/test_magicgui.py --import-mode=importlib
           - package: napari/napari
             package-version: "v0.4.19.post1"
             package-extras: testing
+            qt: pyqt5
             pytest-args: napari/_tests/test_magicgui.py
           - package: hanjinliu/magic-class
             package-extras: testing
+            qt: pyqt6
           - package: 4DNucleome/PartSeg
             package-extras: test
+            qt: pyqt6
             pytest-args: package/tests/test_PartSeg/test_napari_widgets.py
 
   build-and-inspect-package:
