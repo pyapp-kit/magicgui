@@ -52,8 +52,9 @@ pyqt5 = [
     "pyqt5-qt5<=5.15.2; sys_platform == 'win32'",
     "pyqt5-qt5>5.15.2; sys_platform != 'win32'",
 ]
-pyqt6 = ["pyqt6>=6.4.0"]
-pyside6 = ["pyside6>=6.4.0"]
+# Qt 6.11.3 and 6.12.0 hide slider readouts (QTBUG-151308)
+pyqt6 = ["pyqt6>=6.4.0", "pyqt6-qt6!=6.11.3,!=6.12.0"]
+pyside6 = ["pyside6>=6.4.0,!=6.11.3,!=6.12.0"]
 tqdm = ["tqdm>=4.30.0"]
 jupyter = ["ipywidgets>=8.0.0"]
 image = ["pillow>=10.4"]
