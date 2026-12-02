@@ -492,6 +492,7 @@ class SliderWidgetProtocol(RangedWidgetProtocol, SupportsOrientation, Protocol):
 # CONTAINER ----------------------------------------------------------------------
 
 
+@runtime_checkable
 class ContainerProtocol(WidgetProtocol, SupportsOrientation, Protocol):
     """Widget that can contain other widgets.
 
@@ -554,6 +555,7 @@ class ToolBarProtocol(WidgetProtocol, Protocol):
         """Clear the toolbar."""
 
 
+@runtime_checkable
 class StatusBarProtocol(WidgetProtocol, Protocol):
     """Status bar that contains a set of controls."""
 
@@ -581,6 +583,7 @@ class StatusBarProtocol(WidgetProtocol, Protocol):
         raise NotImplementedError()
 
 
+@runtime_checkable
 class MenuBarProtocol(WidgetProtocol, Protocol):
     """Menu bar that contains a set of menus."""
 
@@ -600,6 +603,7 @@ class MenuBarProtocol(WidgetProtocol, Protocol):
         raise NotImplementedError()
 
 
+@runtime_checkable
 class MenuProtocol(WidgetProtocol, Protocol):
     """Menu that contains a set of actions."""
 
@@ -657,6 +661,7 @@ class MenuProtocol(WidgetProtocol, Protocol):
         """Clear the menu bar."""
 
 
+@runtime_checkable
 class DialogProtocol(ContainerProtocol, Protocol):
     """Protocol for modal (blocking) containers."""
 
@@ -666,6 +671,7 @@ class DialogProtocol(ContainerProtocol, Protocol):
         raise NotImplementedError()
 
 
+@runtime_checkable
 class MainWindowProtocol(ContainerProtocol, Protocol):
     """Application main widget."""
 
