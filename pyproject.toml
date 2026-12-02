@@ -52,8 +52,9 @@ pyqt5 = [
     "pyqt5-qt5<=5.15.2; sys_platform == 'win32'",
     "pyqt5-qt5>5.15.2; sys_platform != 'win32'",
 ]
-pyqt6 = ["pyqt6>=6.4.0"]
-pyside6 = ["pyside6>=6.4.0"]
+# Qt 6.12.0 breaks styled QSpinBox (QTBUG-151308, pyapp-kit/magicgui#750)
+pyqt6 = ["pyqt6>=6.4.0", "pyqt6-qt6!=6.12.0"]
+pyside6 = ["pyside6>=6.4.0,!=6.12.0"]
 tqdm = ["tqdm>=4.30.0"]
 jupyter = ["ipywidgets>=8.0.0"]
 image = ["pillow>=10.4"]
