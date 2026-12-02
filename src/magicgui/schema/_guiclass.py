@@ -11,8 +11,11 @@ from __future__ import annotations
 
 import contextlib
 import warnings
+import weakref
 from collections.abc import Callable
 from dataclasses import Field, dataclass, field, is_dataclass
+from functools import partial
+from types import MethodType
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, overload
 
 from psygnal import SignalGroup, SignalInstance, evented, is_evented
@@ -290,14 +293,11 @@ def bind_gui_to_instance(
     two_way : bool, optional
         If True, changes to the instance will be reflected in the gui, by default True
     """
-    events = getattr(instance, "events", None) if two_way else None
-    signals: Mapping[str, SignalInstance] = {}
-    if isinstance(events, SignalGroup):
-        # psygnal >=0.10
-        if hasattr(events, "__iter__") and hasattr(events, "__getitem__"):
-            signals = {k: events[k] for k in events}
-        else:  # psygnal <0.10
-            signals = events.signals
+    signals = _instance_signals(instance) if two_way else {}
+    try:
+        instance_ref: weakref.ref | None = weakref.ref(instance)
+    except TypeError:  # e.g. __slots__ without __weakref__
+        instance_ref = None
 
     # in cases of classes with `__slots__`, widget.changed.connect_setattr(instance...)
     # will show a RuntimeWarning because `instance` will not be weak referenceable.
@@ -334,9 +334,44 @@ def bind_gui_to_instance(
                             stacklevel=2,
                         )
 
-                # connect changes from the instance to the widget
+                # connect changes from the instance to the widget.
+                # (bound to `widget` so that psygnal only holds a weak reference)
                 if name in signals:
-                    signals[name].connect_setattr(widget, "value")
+                    update = MethodType(_update_widget, widget)
+                    signals[name].connect(partial(update, instance_ref))
+
+
+def _instance_signals(instance: Any) -> Mapping[str, SignalInstance]:
+    """Return the field signals of an evented `instance` (empty if not evented)."""
+    events = getattr(instance, "events", None)
+    if not isinstance(events, SignalGroup):
+        return {}
+    # psygnal >=0.10
+    if hasattr(events, "__iter__") and hasattr(events, "__getitem__"):
+        return {k: events[k] for k in events}
+    return events.signals  # psygnal <0.10
+
+
+def _update_widget(
+    widget: Any, instance_ref: weakref.ref | None, value: Any, *_: Any
+) -> None:
+    """Set `widget.value` to the instance's value, unless it already holds it.
+
+    Skipping equal values prevents a change made in the widget from being written
+    back to it (e.g. rebuilding a `ListEdit` or moving the cursor while typing).
+    """
+    # `value` is stale if the instance was changed again during this emission
+    # (e.g. by a callback that clamps the value), so prefer the current value.
+    if instance_ref is not None and (instance := instance_ref()) is not None:
+        value = getattr(instance, widget.name, value)
+    with contextlib.suppress(Exception):  # e.g. ambiguous truth value of arrays
+        if isinstance(widget, BaseValueWidget):
+            current = widget.get_value()  # unlike `.value`, ignores `bind=`
+        else:
+            current = widget.value
+        if current == value:
+            return
+    widget.value = value
 
 
 def unbind_gui_from_instance(gui: ContainerWidget, instance: Any) -> None:
@@ -354,9 +389,13 @@ def unbind_gui_from_instance(gui: ContainerWidget, instance: Any) -> None:
     instance : Any
         An instance of a `guiclass`.
     """
+    signals = _instance_signals(instance)
     for widget in gui:
         if isinstance(widget, BaseValueWidget):
             widget.changed.disconnect_setattr(instance, widget.name, missing_ok=True)
+            if widget.name in signals:
+                update = MethodType(_update_widget, widget)
+                signals[widget.name].disconnect(update, missing_ok=True)
 
 
 # Class-based form ... which provides subclassing and inheritance (unlike @guiclass)

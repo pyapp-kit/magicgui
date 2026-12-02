@@ -6,6 +6,7 @@ from unittest.mock import Mock
 import psygnal
 import pytest
 from psygnal import SignalGroupDescriptor
+from qtpy.QtTest import QTest
 
 from magicgui.schema._guiclass import (
     GuiBuilder,
@@ -170,6 +171,8 @@ def test_slots_guiclass() -> None:
 
     unbind_gui_from_instance(gui, foo)
     assert len(gui.a.changed._slots) == 2
+    foo.a = 5  # the instance no longer updates the gui either
+    assert gui.a.value == 3
     del foo
 
 
@@ -215,6 +218,67 @@ def test_path_update() -> None:
     obj.gui.a.value = "foo"
     assert obj.gui.a.value.stem == "foo"
     assert obj.a.stem == "foo"
+
+
+def test_list_edit_in_guiclass() -> None:
+    """A change in the widget must not be echoed back to the widget (#690)."""
+
+    @guiclass
+    class Foo:
+        x: list[int]
+
+    foo = Foo([0])
+    events_mock = Mock()
+    gui_mock = Mock()
+    foo.events.x.connect(events_mock)
+    foo.gui.x.changed.connect(gui_mock)
+    first_row = foo.gui.x[0]
+
+    foo.gui.x.btn_plus.changed.emit(True)  # click "+"
+    events_mock.assert_called_once()
+    gui_mock.assert_called_once_with([0, 0])
+    assert foo.x == [0, 0]
+
+    first_row.btn_minus.changed.emit(True)  # click "-" on the original row
+    assert foo.x == [0]
+
+
+def test_guiclass_typing() -> None:
+    """Typing in the middle of a field must not move the cursor."""
+
+    @guiclass
+    class Foo:
+        s: str = "abcdef"
+
+    foo = Foo()
+    line_edit = foo.gui.s.native
+    line_edit.setCursorPosition(2)
+    QTest.keyClicks(line_edit, "XY")
+    assert line_edit.text() == foo.s == "abXYcdef"
+
+
+@pytest.mark.parametrize("connect_before_gui", [True, False])
+def test_guiclass_instance_changes_value(connect_before_gui: bool) -> None:
+    """A value changed by the instance in response to a change is shown in the gui."""
+
+    @guiclass
+    class Foo:
+        n: int = 0
+
+    def clamp(value: int) -> None:
+        foo.n = min(value, 10)
+
+    foo = Foo()
+    if connect_before_gui:
+        foo.events.n.connect(clamp)
+    gui = foo.gui
+    if not connect_before_gui:
+        foo.events.n.connect(clamp)
+
+    gui.n.value = 50
+    assert foo.n == gui.n.value == 10
+    foo.n = 70
+    assert foo.n == gui.n.value == 10
 
 
 def test_name_collisions() -> None:
