@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.abc
 import os
 import sys
 import types
 import typing
 import warnings
+import zlib
 from importlib import import_module
 from importlib.machinery import ModuleSpec
 from itertools import count
@@ -15,6 +17,7 @@ from textwrap import dedent
 from typing import TYPE_CHECKING, Any
 
 from griffe import Alias
+from mkdocstrings.inventory import Inventory, InventoryItem
 from mkdocstrings_handlers.python.handler import PythonHandler
 
 from magicgui.type_map import get_widget_class
@@ -22,9 +25,35 @@ from magicgui.type_map import get_widget_class
 warnings.simplefilter("ignore", DeprecationWarning)
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Collection, Mapping
+    from typing import BinaryIO
 
     from mkdocs.structure.pages import Page
+
+
+# TEMPORARY PATCH: we plan to migrate these docs to zensical soon, at which point
+# this should be deleted.
+# mkdocstrings < 0.29.1 raises on any malformed line in an external `objects.inv`,
+# which fails the whole --strict build (e.g. napari's inventory, see
+# https://github.com/napari/docs/pull/1235). Sphinx and mkdocstrings >= 0.29.1
+# skip such lines, so we do the same here rather than port our custom handler
+# to the newer mkdocstrings handler API.
+def _parse_sphinx(
+    cls: type[Inventory], in_file: BinaryIO, *, domain_filter: Collection[str] = ()
+) -> Inventory:
+    """`Inventory.parse_sphinx`, but skipping malformed lines."""
+    for _ in range(4):
+        in_file.readline()
+    items = []
+    for line in zlib.decompress(in_file.read()).splitlines():
+        with contextlib.suppress(ValueError):
+            items.append(InventoryItem.parse_sphinx(line.decode("utf8")))
+    if domain_filter:
+        items = [item for item in items if item.domain in domain_filter]
+    return cls(items)
+
+
+Inventory.parse_sphinx = classmethod(_parse_sphinx)  # type: ignore[method-assign]
 
 
 def inject_dynamic_docstring(item: Alias, identifier: str) -> None:
