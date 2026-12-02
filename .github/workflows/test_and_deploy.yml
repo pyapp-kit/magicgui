@@ -164,7 +164,7 @@ jobs:
             pytest-args: napari/_tests/test_magicgui.py
           - package: hanjinliu/magic-class
             package-extras: testing
-            qt: pyqt5
+            qt: pyqt6
           - package: 4DNucleome/PartSeg
             package-extras: test
             qt: pyqt6
