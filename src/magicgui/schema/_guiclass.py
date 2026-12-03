@@ -364,11 +364,11 @@ def _update_widget(
     # (e.g. by a callback that clamps the value), so prefer the current value.
     if instance_ref is not None and (instance := instance_ref()) is not None:
         value = getattr(instance, widget.name, value)
+    if isinstance(widget, BaseValueWidget):
+        current = widget.get_value()  # unlike `.value`, ignores `bind=`
+    else:
+        current = widget.value
     with contextlib.suppress(Exception):  # e.g. ambiguous truth value of arrays
-        if isinstance(widget, BaseValueWidget):
-            current = widget.get_value()  # unlike `.value`, ignores `bind=`
-        else:
-            current = widget.value
         if current == value:
             return
     widget.value = value
