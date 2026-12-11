@@ -479,6 +479,13 @@ def test_range_value_none():
     assert rw.value == 0
 
 
+def test_set_value_none_keeps_the_value():
+    """A None value is ignored, as it is in the constructor."""
+    rw = widgets.SpinBox(value=5)
+    rw.set_value(None)
+    assert rw.value == 5
+
+
 @pytest.mark.parametrize(
     "value,maksimum", [(10, 999), (None, 999), (1000, 9999), (1500, 9999)]
 )

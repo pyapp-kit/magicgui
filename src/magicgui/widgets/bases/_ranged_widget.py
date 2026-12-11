@@ -120,6 +120,9 @@ class RangedWidget(ValueWidget[T]):
 
     def set_value(self, value: T) -> None:
         """Set widget value, will raise Value error if not within min/max."""
+        # a None value is ignored, as it is in the constructor
+        if value is None or isinstance(value, _Undefined):
+            return
         val: tuple[float, ...] = value if isinstance(value, tuple) else (value,)
         if any(float(v) < self.min or float(v) > self.max for v in val):
             raise ValueError(

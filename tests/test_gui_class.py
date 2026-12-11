@@ -1,6 +1,6 @@
 import contextlib
 from dataclasses import asdict, dataclass
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, Optional
 from unittest.mock import Mock
 
 import psygnal
@@ -58,6 +58,20 @@ def test_guiclass() -> None:
     mock.assert_called_once_with({"a": 3, "b": "baz"})
     assert is_guiclass(Foo)
     assert is_guiclass(foo)
+
+
+def test_guiclass_with_optional_field_left_at_none() -> None:
+    """An Optional numeric field left at None still builds its gui (#706)."""
+
+    @guiclass
+    class Person:
+        name: str
+        age: Optional[int] = None
+
+    person = Person("Jane")
+    assert isinstance(person.gui, Container)
+    assert person.gui["name"].value == "Jane"
+    assert person.gui["age"].value == 0
 
 
 def test_guiclass2() -> None:
