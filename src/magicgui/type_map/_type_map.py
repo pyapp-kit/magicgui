@@ -358,9 +358,10 @@ class TypeMap:
         ----------
         value : Any, optional
             A python value.  Will be used to determine the widget type if an
-            `annotation` is not explicitly provided by default None
+            `annotation` is not explicitly provided.  Note that `None` counts as a
+            value: like a `None` default, it makes the input optional (`T | None`).
         annotation : Optional[Type], optional
-            A type annotation, by default None
+            A type annotation.
         options : dict, optional
             Options to pass when constructing the widget, by default {}
         is_result : bool, optional
@@ -425,7 +426,8 @@ class TypeMap:
         Parameters
         ----------
         value : Any, optional
-            The starting value for the widget, by default `None`
+            The starting value for the widget.  Note that `None` counts as a value:
+            like a `None` default, it makes the input optional (`T | None`).
         annotation : Any, optional
             The type annotation for the parameter represented by the widget, by default
             `None`.
