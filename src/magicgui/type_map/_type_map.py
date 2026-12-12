@@ -391,6 +391,14 @@ class TypeMap:
         if not safe_issubclass(widget_class, widgets.bases.Widget):
             assert_protocol(widget_class, WidgetProtocol)
 
+        # an input for `T | None` needs a widget that can show `None`. If the widget
+        # for `T` can't do that itself, it goes inside an `OptionalEdit`.
+        if (
+            options_.get("nullable")
+            and not is_result
+            and not getattr(widget_class, "supports_none", False)
+        ):
+            return widgets.OptionalEdit, {**options_, "inner_type": widget_class}
         return widget_class, options_
 
     def create_widget(

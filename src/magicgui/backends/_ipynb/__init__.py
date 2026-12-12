@@ -29,6 +29,7 @@ from .widgets import (
     TimeEdit,
     ToolBar,
     get_text_width,
+    keep_natural_width,
 )
 
 # DateTimeEdit
@@ -65,5 +66,6 @@ __all__ = [
     "TimeEdit",
     "ToolBar",
     "get_text_width",
+    "keep_natural_width",
     "show_file_dialog",
 ]

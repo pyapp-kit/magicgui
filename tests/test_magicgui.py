@@ -429,7 +429,9 @@ def test_register_types_by_string():
     assert isinstance(func.a, widgets.ComboBox)
     assert isinstance(func.b, widgets.LineEdit)
     assert isinstance(func.c, widgets.ComboBox)
-    assert isinstance(func.d, widgets.LineEdit)
+    # `= None` makes it optional, and a LineEdit can't show None itself
+    assert isinstance(func.d, widgets.OptionalEdit)
+    assert isinstance(func.d.inner, widgets.LineEdit)
 
     del type_map.TypeMap.global_instance()._type_defs[str]
     del type_map.TypeMap.global_instance()._type_defs[int]

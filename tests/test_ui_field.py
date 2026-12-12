@@ -20,7 +20,7 @@ def _assert_uifields(cls, instantiate=True):
     wdg = build_widget(cls)
     assert isinstance(wdg, Container)
     assert wdg.asdict() == {
-        "a": 0,
+        "a": None,
         "b": "",
         "c": 0.0,
     }

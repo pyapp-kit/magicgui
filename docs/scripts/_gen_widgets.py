@@ -83,6 +83,8 @@ def _snap_image(_obj: type, _name: str) -> str:
         return ""
     if issubclass(_obj, (widgets.TupleEdit, widgets.ListEdit)):
         wdg = _obj(value=(1, 2, 3))
+    elif issubclass(_obj, widgets.OptionalEdit):
+        wdg = _obj(value=1)
     else:
         wdg = _obj()
     _add_value(wdg)
