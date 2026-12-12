@@ -219,11 +219,18 @@ class MagicParameter(inspect.Parameter):
     @classmethod
     def from_widget(cls, widget: Widget) -> MagicParameter:
         """Create a MagicParameter object representing a widget."""
+        annotation = widget.annotation
+        # a nullable widget reports `T` as its annotation; its parameter is `T | None`
+        if getattr(widget, "_nullable", False) and annotation not in (
+            None,
+            inspect.Parameter.empty,
+        ):
+            annotation = annotation | None
         return cls(
             name=str(widget.name),
             kind=widget.param_kind,
             default=getattr(widget, "value", inspect.Parameter.empty),
-            annotation=widget.annotation,
+            annotation=annotation,
             gui_options=widget.options,
         )
 

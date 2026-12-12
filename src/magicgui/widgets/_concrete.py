@@ -1039,6 +1039,10 @@ class OptionalEdit(ValuedContainerWidget[Union[_V, None]]):
     disabled. Otherwise the value is the inner widget's value. magicgui uses this
     for every `T | None` input when the widget for `T` can't show `None` itself.
 
+    The inner widget's settings (the keys of its `options`, e.g. `min` and `max`)
+    can be read and set on the `OptionalEdit` itself, just as they can be passed to
+    it. Its other attributes are available on `inner`.
+
     Parameters
     ----------
     value : Any, optional
@@ -1100,6 +1104,48 @@ class OptionalEdit(ValuedContainerWidget[Union[_V, None]]):
         self.none_checkbox.changed.connect(self._on_none_toggled)
         if isinstance(self.inner, BaseValueWidget):
             self.inner.changed.connect(self._on_inner_changed)
+        # the inner widget's settings (e.g. `max`) that are accessed on this widget.
+        # Being set also marks the end of __init__ for __getattr__/__setattr__.
+        self._forwarded = frozenset(
+            k for k in self.inner.options if not hasattr(type(self), k)
+        )
+
+    def __getattr__(self, name: str) -> Any:
+        """Return the inner widget's setting `name` (e.g. `max`)."""
+        if "_forwarded" not in self.__dict__:
+            return super().__getattr__(name)
+        if name in self._forwarded:
+            return getattr(self.inner, name)
+        try:
+            return super().__getattr__(name)
+        except AttributeError:
+            if not name.startswith("_") and hasattr(self.inner, name):
+                raise AttributeError(self._use_inner_msg(name)) from None
+            raise
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        """Set the inner widget's setting `name` (e.g. `max`)."""
+        if "_forwarded" in self.__dict__ and not name.startswith("_"):
+            if name in self._forwarded:
+                setattr(self.inner, name, value)
+                return
+            if (
+                name not in self.__dict__
+                and not hasattr(type(self), name)
+                and hasattr(self.inner, name)
+            ):
+                raise AttributeError(self._use_inner_msg(name))
+        super().__setattr__(name, value)
+
+    def __dir__(self) -> list[str]:
+        """Include the inner widget's settings."""
+        return sorted({*super().__dir__(), *self.__dict__.get("_forwarded", ())})
+
+    def _use_inner_msg(self, name: str) -> str:
+        return (
+            f"{type(self).__name__!r} object has no attribute {name!r}. It is an "
+            f"attribute of the widget for the non-None value: use `.inner.{name}`"
+        )
 
     def _on_none_toggled(self, is_none: bool) -> None:
         self.inner.enabled = not is_none

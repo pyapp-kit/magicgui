@@ -128,6 +128,79 @@ def test_inner_options() -> None:
     assert opts["enabled"] is True  # the wrapper's, not the (disabled) inner's
 
 
+def test_inner_settings_on_wrapper() -> None:
+    @magicgui(x={"max": 10}, s={"widget_type": "FloatSlider", "readout": False})
+    def f(x: Optional[int] = None, s: Optional[float] = 1.0) -> None: ...
+
+    assert f.x.max == 10
+    f.x.max = 50
+    assert f.x.inner.max == 50
+    assert f.x.options["max"] == 50
+    assert "max" not in vars(f.x)
+    assert "max" in dir(f.x)
+    assert f.s.readout is False
+    f.s.readout = True
+    assert f.s.inner.readout is True
+    # every key of `options` is an attribute, as for any other widget
+    assert all(getattr(f.s, k) == v for k, v in f.s.options.items())
+
+
+def test_other_inner_attributes_point_to_inner() -> None:
+    wdg = create_widget(value=None, annotation=Optional[int])
+    with pytest.raises(AttributeError, match=r"use `\.inner\.range`"):
+        _ = wdg.range
+    with pytest.raises(AttributeError, match=r"use `\.inner\.range`"):
+        wdg.range = (0, 5)
+    with pytest.raises(AttributeError, match=r"no attribute .nonexistent.$"):
+        _ = wdg.nonexistent
+    wdg.my_attr = 1  # attributes unknown to the inner widget can still be added
+    assert wdg.my_attr == 1
+
+
+WRAPPED = [
+    widgets.SpinBox,
+    widgets.FloatSpinBox,
+    widgets.Slider,
+    widgets.FloatSlider,
+    widgets.LogSlider,
+    widgets.CheckBox,
+    widgets.LineEdit,
+    widgets.TextEdit,
+    widgets.Password,
+    widgets.DateEdit,
+    widgets.TimeEdit,
+    widgets.DateTimeEdit,
+    widgets.RangeEdit,
+    widgets.SliceEdit,
+    lambda: widgets.ListEdit(value=[1]),
+    lambda: widgets.TupleEdit(value=(1, "a")),
+]
+
+
+@pytest.mark.parametrize("factory", WRAPPED)
+def test_wrapper_hides_no_inner_settings(factory: Any) -> None:
+    # A setting that OptionalEdit also has itself refers to OptionalEdit (only
+    # `orientation`, besides enabled/visible). Fail if OptionalEdit gets another.
+    shared = set(factory().options) & set(dir(OptionalEdit))
+    assert shared <= {"enabled", "visible", "orientation"}
+
+
+@pytest.mark.parametrize("value", [None, 5])
+def test_signature_round_trip(value: Any) -> None:
+    # (real objects: a string annotation can't find the local `E`)
+    c = widgets.Container(
+        widgets=[
+            create_widget(value, Optional[int], name="x", options={"max": 10}),
+            create_widget(E.a, Optional[E], name="e"),
+        ]
+    )
+    g = widgets.Container.from_signature(c.__signature__)
+    assert isinstance(g.x, OptionalEdit)
+    assert g.x.max == 10
+    assert g.x.value == value
+    assert None in g.e.choices  # in-band null survives too
+
+
 def test_bound_value() -> None:
     @magicgui(x={"bind": 7})
     def f(x: Optional[int] = None) -> Optional[int]:

@@ -237,9 +237,11 @@ my_widget.show()
 ```
 
 Both parameters get an `OptionalEdit`: `sigma` starts as `None`, and `n_iter` starts
-at `3` with "None" unchecked.  Options such as `max` go to the widget for `T`, which
-is available as `my_widget.sigma.inner`.  To get only the widget for `T`, without the
-checkbox, use `sigma={"nullable": False}` (the function then never gets `None`).
+at `3` with "None" unchecked.  Options such as `max` go to the widget for `T`, and
+can also be read and set on the `OptionalEdit` itself (`my_widget.sigma.max = 20`).
+The widget for `T` is available as `my_widget.sigma.inner`, for anything else.  To get
+only the widget for `T`, without the checkbox, use `sigma={"nullable": False}` (the
+function then never gets `None`).
 
 !!! note "For widget authors"
     If your widget class can show `None` itself when it is created with
