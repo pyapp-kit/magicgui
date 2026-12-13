@@ -267,6 +267,12 @@ def test_not_wrapped(kwargs: dict, cls: type) -> None:
     assert type(wdg) is cls
 
 
+def test_literal_nullable() -> None:
+    lit = Literal["a", "b"]
+    assert None in create_widget(value=None, annotation=lit).choices
+    assert None in create_widget(annotation=Annotated[lit, {"nullable": True}]).choices
+
+
 def test_widget_that_cannot_show_none_is_wrapped() -> None:
     wdg = create_widget(
         value=None, annotation=int, options={"widget_type": _CannotShowNone}

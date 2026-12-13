@@ -946,10 +946,10 @@ class TypeMap:
         type_, optional = _type_optional(value, annotation)
         options.setdefault("nullable", optional)
         choices = choices or (isinstance(type_, EnumMeta) and type_)
-        literal_choices, nullable = _literal_choices(annotation)
+        # (a `None` in the Literal already made `optional` True)
+        literal_choices, _ = _literal_choices(annotation)
         if literal_choices is not None:
             choices = literal_choices
-            options["nullable"] = nullable
 
         if "widget_type" in options:
             widget_type = options.pop("widget_type")
