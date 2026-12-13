@@ -9,17 +9,28 @@ Every input whose type is `T | None` now gets a widget that can actually hold
 value instead (`0` for numbers, the string `"None"` for text), or the widget failed
 to build (e.g. `bool`, `date`, `list` and `tuple`).
 
+To find the inputs this affects, look for `Optional[`, `| None` and `= None` in the
+functions and classes you give to magicgui, and check them against the list below.
+
 An input counts as `T | None` if it is annotated `T | None` (or `Optional[T]`).  For
 such inputs:
 
-- Widgets that can show `None` themselves are unchanged: `ComboBox` (enums,
-  `Literal`, `choices`), which has an empty choice, and `FileEdit` (`Path`), which
-  treats empty text as `None`.
+- Widgets that can show `None` themselves are unchanged:
+    - widgets with choices (`ComboBox`, `RadioButtons`, `Select` and their
+      subclasses), which have an empty choice.  This covers enums, `Literal`, the
+      `choices` option, and any type registered with `register_type(T, choices=...)`,
+      such as napari layers and `napari.types.*Data`.
+    - `FileEdit` (`Path`, `Sequence[Path]`), which treats empty text as `None`.
+    - the hidden `EmptyWidget` used for unknown types.
+- Parameters with a `bind` are unchanged, because the user never chooses their value.
+  This includes types registered with a `bind` (such as napari's `Viewer`), and
+  `ProgressBar` parameters, which are bound to the progress bar itself.
+- Widgets you create yourself (e.g. `SpinBox(value=None)`) are unchanged.
 - All other widgets are put inside a new
   [`OptionalEdit`][magicgui.widgets.OptionalEdit]: the widget for `T` plus a "None"
-  checkbox.  When the box is ticked, the value is `None`.
-- Parameters with a `bind` are unchanged, because the user never chooses their value.
-  This includes `ProgressBar` parameters, which are bound to the progress bar itself.
+  checkbox.  When the box is ticked, the value is `None`.  This also happens when you
+  choose the widget with `widget_type`: the class you name becomes the widget inside
+  the `OptionalEdit`.
 
 !!! warning
     magicgui also treats `x: int = None` as `x: int | None = None`.  That annotation
@@ -35,7 +46,14 @@ anyway), or pass the option `nullable=False`:
 def f(sigma: float | None = 1.0): ...
 ```
 
-### Your function (and `changed` callbacks) can now receive `None`
+`nullable=False` also works in `Annotated` metadata
+(`Annotated[float | None, {"nullable": False}]`) and in
+`register_type(T, ..., nullable=False)`.  It is also the quickest fix for a `None`
+default that is only a placeholder, e.g. when the real starting value is in a `value`
+option (`x: Annotated[float, {"value": 12.0}] = None`).  For `Literal[..., None]`,
+`nullable=False` now always removes the `None` choice.
+
+### Your function can now receive `None`
 
 ```python
 @magicgui
@@ -47,10 +65,11 @@ f()  # before: f(0, "None")   now: f(None, None)
 
 If your function can't handle `None`, don't declare it: `Optional[T]` means "can be
 `None`", not "has a default".  A parameter like `size: Optional[float] = 512` now
-shows a "None" checkbox, and your function gets `None` if the user ticks it.
+shows a "None" checkbox, and your function (and any callback connected to `changed`)
+gets `None` if the user ticks it.
 
-The same goes for callbacks connected to the widget's `changed` signal: ticking the
-box emits `None`, and unticking it emits the widget's value again.
+An optional input with no default, like `x: int | None`, now starts as `None` (with
+the box ticked).  Before, it started at the widget's own default (e.g. `0`).
 
 ### The widget for an optional input is an `OptionalEdit`
 
@@ -60,43 +79,62 @@ For `x: int | None`, `gui.x` is now an `OptionalEdit`, and the `SpinBox` is
 - Settings of the inner widget (the keys of its `options`, e.g. `min`, `max` and
   `step`) can be read and set on `gui.x` itself, as before: `gui.x.max = 10`.
 - Other attributes of the inner widget are on `gui.x.inner`.  Using them on `gui.x`
-  raises an `AttributeError` that says so.
+  raises an `AttributeError` that says so.  So `hasattr(gui.x, name)` is `False`,
+  and `getattr(gui.x, name, default)` returns `default`.
 - `isinstance(gui.x, SpinBox)` is now `False`.  To support old and new versions of
-  magicgui, use `getattr(gui.x, "inner", gui.x)`.
+  magicgui, use `getattr(gui.x, "inner", gui.x)`.  (In tests, note that this also
+  passes if an input you meant to keep bare was wrapped.)
 - `gui.x.native` is the native widget of the whole `OptionalEdit` (holding both the
-  inner widget and the checkbox).  The native widget of the `SpinBox` is
-  `gui.x.inner.native`.
+  inner widget and the checkbox), so e.g. `gui.x.native.setFocus()` acts on that.
+  The native widget of the `SpinBox` is `gui.x.inner.native`.
+- The inner widget's `parent` is the `OptionalEdit`, not your container, so a custom
+  widget that finds its siblings through `self.parent` must go one level further up.
+- `reset_choices()` on the container still reaches the inner widget.
 
 ### `None` as a starting value makes an input optional
 
-`create_widget(value=None, annotation=int)` and `get_widget_class(None, int)` now
-return an `OptionalEdit`, because `None` is the starting value.  If you have no
-starting value, leave `value` out instead of passing `None`, e.g.
-`get_widget_class(annotation=int)`.
+`create_widget` and `get_widget_class` treat their `value` argument like a parameter
+default: if it is `None`, the input is optional, even when `options` holds a
+different `value`.  So `get_widget_class(None, float, {"value": 0.5})` now returns an
+`OptionalEdit`.  If you have no starting value, leave `value` out:
+`get_widget_class(annotation=float, options={"value": 0.5})`.  A `value` in `options`
+(or `{"value": None}` in `@magicgui(x=...)`) never makes an input optional.
 
-Likewise, `nullable=True` used to be ignored by most widgets.  It now adds the "None"
-checkbox:
+`nullable=True` (e.g. `options={"nullable": True}`), which most widgets used to
+ignore, now adds the "None" checkbox too.
+
+If you used your own stand-in for `None` (such as `-1`, or `""` or `"None"` for text),
+you can use `None` itself once you require magicgui 0.11.  Until then, keep the
+stand-in, and pass `nullable=False` if the input is annotated `T | None`.
+
+### Custom widgets
+
+This applies to any widget class that magicgui picks for an optional input: one you
+registered with `register_type`, or named with `widget_type` (in options or in
+`Annotated`), including `Container` and `ValuedContainerWidget` subclasses.
+
+magicgui puts the class inside an `OptionalEdit`, and creates it as the widget for
+`T`: it gets the annotation without `| None`, `nullable=False`, and `value=Undefined`
+(not `None`) when the starting value is `None`.  `label` and `tooltip` go to the
+`OptionalEdit`.  Typical signs that one of your classes is now wrapped: errors that
+mention `_Undefined`, two "None" controls, or `self.parent` lookups that find nothing.
+
+If your class can hold `None` (it accepts `value=None` when created and
+`.value = None`, and then returns `None`), set the class attribute
+`supports_none = True`, and magicgui uses it as it is.  Don't set it if the widget
+only returns an empty value such as `[]`.
 
 ```python
-create_widget(annotation=float, options={"nullable": True})  # OptionalEdit
-```
+from magicgui.widgets.bases import ValueWidget
 
-If you used your own stand-in for `None` (such as `-1`), you can now use `None`
-itself.
 
-### Custom widgets that can show `None` themselves
-
-If you register or use a widget class for `T | None` that handles `None` itself when
-it is created with `nullable=True`, set the class attribute `supports_none = True`.
-Otherwise magicgui puts it inside an `OptionalEdit`:
-
-```python
 class MyNullableEdit(ValueWidget):
     supports_none = True
 ```
 
 Older versions of magicgui ignore this attribute, so you can add it without
-requiring a newer magicgui.
+requiring a newer magicgui.  For a class from a library you depend on, you can set
+it from your own code until the library does: `TheirWidget.supports_none = True`.
 
 ## v0.3.0 migration guide
 
