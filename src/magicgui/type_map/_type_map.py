@@ -502,6 +502,8 @@ class TypeMap:
             wdg_class, opts = self.get_widget_class(
                 value, annotation, options_, is_result, raise_on_unknown
             )
+            # `widget_type` was only used to pick `wdg_class`: don't pass it on
+            options_.pop("widget_type", None)
 
             if issubclass(wdg_class, widgets.Widget):
                 widget = wdg_class(**{**kwargs, **opts, **options_})
