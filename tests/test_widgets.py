@@ -468,13 +468,14 @@ def test_range_widget_min():
 
 
 def test_range_value_none():
-    """Test that arg: int = None defaults to 0"""
+    """Test that arg: Optional[int] = None defaults to None, SpinBox(None) to 0."""
 
     @magicgui
     def f(x: Optional[int] = None):  # type: ignore
         ...
 
-    assert f.x.value == 0
+    assert isinstance(f.x, widgets.OptionalEdit)
+    assert f.x.value is None
     rw = widgets.SpinBox(value=None)
     assert rw.value == 0
 

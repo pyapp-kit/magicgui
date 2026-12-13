@@ -1546,6 +1546,13 @@ def _might_be_rich_text(text):
     return bool(re.search("<[^\n]+>", text))
 
 
+def keep_natural_width(native: QtW.QWidget) -> None:
+    """Don't let `native` grow wider than its size hint in a layout."""
+    policy = native.sizePolicy()
+    policy.setHorizontalPolicy(QtW.QSizePolicy.Policy.Maximum)
+    native.setSizePolicy(policy)
+
+
 def get_text_width(text: str) -> int:
     """Return the width required to render ``text`` (including rich text elements)."""
     if _might_be_rich_text(text):

@@ -842,6 +842,10 @@ class MainWindow(Container, protocols.MainWindowProtocol):
         self._ipywidget.set_menu_bar(None if widget is None else widget.native)
 
 
+def keep_natural_width(native):
+    pass
+
+
 def get_text_width(text):
     # FIXME: how to do this in ipywidgets?
     return 40

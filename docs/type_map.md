@@ -206,6 +206,59 @@ def my_widget(x: int = 42): ...
 my_widget.show()
 ```
 
+## Optional Types
+
+A parameter annotated as `T | None` (or `Optional[T]`) may be `None`, so its widget
+must be able to show `None`.  Some widgets can do that themselves:
+
+- widgets with choices (`Enum`, `Literal`, or `choices=...`) add an empty choice.
+- [`FileEdit`][magicgui.widgets.FileEdit] (for `pathlib.Path`) uses empty text.
+
+Every other widget (for `int`, `float`, `bool`, `str`, dates, lists, ...) is put
+inside an [`OptionalEdit`][magicgui.widgets.OptionalEdit]: the widget for `T` plus a
+"None" checkbox.  While "None" is checked, the value is `None` and the widget for `T`
+is disabled.  This is the same wherever a type is turned into a widget: function
+parameters, fields of a [`guiclass`][magicgui.experimental.guiclass], or
+[`create_widget`][magicgui.widgets.create_widget].
+
+The checkbox is there so that the user can choose `None`.  Values the user never
+chooses don't get one: return values, and parameters with a `bind`, whose value always
+comes from `bind`.  For example, a `pbar: ProgressBar | None = None` parameter still
+gets the progress bar itself (magicgui binds `ProgressBar` parameters to their widget).
+
+```python
+from typing import Optional
+
+from magicgui import magicgui
+
+
+@magicgui(sigma={"max": 10})
+def my_widget(sigma: Optional[float] = None, n_iter: Optional[int] = 3):
+    print(sigma, n_iter)
+
+
+my_widget.show()
+```
+
+Both parameters get an `OptionalEdit`: `sigma` starts as `None`, and `n_iter` starts
+at `3` with "None" unchecked.  Options such as `max` go to the widget for `T`, and
+can also be read and set on the `OptionalEdit` itself (`my_widget.sigma.max = 20`).
+The widget for `T` is available as `my_widget.sigma.inner`, for anything else.  To get
+only the widget for `T`, without the checkbox, use `sigma={"nullable": False}` (the
+function then never gets `None`).
+
+!!! warning
+    magicgui also treats `x: int = None` as `x: int | None = None`.  That annotation
+    is invalid typing (type checkers reject it), and is accepted only so that older
+    code keeps working.  Don't use it: write `x: int | None = None`.
+
+!!! note "For widget authors"
+    If your widget class can show `None` itself when it is created with
+    `nullable=True` (for example as an empty choice), set the class attribute
+    `supports_none = True`.  Otherwise magicgui puts it inside an `OptionalEdit`
+    for `T | None`.  Older versions of magicgui ignore this attribute, so you can
+    add it without requiring a newer magicgui.
+
 ## Return Type Mapping
 
 In some cases, magicgui may be able to create a widget for the *return*

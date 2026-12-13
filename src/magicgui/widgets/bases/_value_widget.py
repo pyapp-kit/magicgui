@@ -5,6 +5,7 @@ from collections.abc import Callable
 from typing import (
     TYPE_CHECKING,
     Any,
+    ClassVar,
     Generic,
     TypeVar,
     cast,
@@ -52,6 +53,10 @@ class BaseValueWidget(Widget, ABC, Generic[T]):
 
     changed = Signal(object, description="Emitted when the widget value changes.")
     null_value: Any = None
+    # Set to `True` in a subclass that can show `None` itself (e.g. as an empty
+    # choice) when created with `nullable=True`. Otherwise, for `T | None`, magicgui
+    # puts the widget inside an `OptionalEdit`.
+    supports_none: ClassVar[bool] = False
 
     def __init__(
         self,

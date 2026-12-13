@@ -358,9 +358,10 @@ class TypeMap:
         ----------
         value : Any, optional
             A python value.  Will be used to determine the widget type if an
-            `annotation` is not explicitly provided by default None
+            `annotation` is not explicitly provided.  Note that `None` counts as a
+            value: like a `None` default, it makes the input optional (`T | None`).
         annotation : Optional[Type], optional
-            A type annotation, by default None
+            A type annotation.
         options : dict, optional
             Options to pass when constructing the widget, by default {}
         is_result : bool, optional
@@ -391,6 +392,17 @@ class TypeMap:
         if not safe_issubclass(widget_class, widgets.bases.Widget):
             assert_protocol(widget_class, WidgetProtocol)
 
+        # an input for `T | None` needs a widget that can show `None`, so the user can
+        # choose it. If the widget for `T` can't do that itself, it goes inside an
+        # `OptionalEdit`. The user never chooses a result, or the value of a bound
+        # parameter (it comes from `bind`), so those don't need one.
+        if (
+            options_.get("nullable")
+            and not is_result
+            and options_.get("bind", Undefined) is Undefined
+            and not getattr(widget_class, "supports_none", False)
+        ):
+            return widgets.OptionalEdit, {**options_, "inner_type": widget_class}
         return widget_class, options_
 
     def create_widget(
@@ -417,7 +429,8 @@ class TypeMap:
         Parameters
         ----------
         value : Any, optional
-            The starting value for the widget, by default `None`
+            The starting value for the widget.  Note that `None` counts as a value:
+            like a `None` default, it makes the input optional (`T | None`).
         annotation : Any, optional
             The type annotation for the parameter represented by the widget, by default
             `None`.
@@ -935,10 +948,10 @@ class TypeMap:
         type_, optional = _type_optional(value, annotation)
         options.setdefault("nullable", optional)
         choices = choices or (isinstance(type_, EnumMeta) and type_)
-        literal_choices, nullable = _literal_choices(annotation)
+        # (a `None` in the Literal already made `optional` True)
+        literal_choices, _ = _literal_choices(annotation)
         if literal_choices is not None:
             choices = literal_choices
-            options["nullable"] = nullable
 
         if "widget_type" in options:
             widget_type = options.pop("widget_type")

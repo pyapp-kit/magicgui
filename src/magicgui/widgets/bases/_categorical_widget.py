@@ -41,6 +41,7 @@ class CategoricalWidget(ValueWidget[T]):
     _widget: protocols.CategoricalWidgetProtocol
     null_string: str = "-----"
     _allow_multiple = False
+    supports_none = True
 
     def __init__(
         self,

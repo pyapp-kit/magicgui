@@ -30,10 +30,11 @@ from typing import (
 from weakref import ref
 
 from magicgui._type_resolution import resolve_single_type
-from magicgui._util import merge_super_sigs, safe_issubclass
+from magicgui._util import is_union, merge_super_sigs, safe_issubclass
 from magicgui.application import use_app
 from magicgui.types import ChoicesType, FileDialogMode, PathLike, Undefined, _Undefined
 from magicgui.widgets.bases import (
+    BaseContainerWidget,
     BaseValueWidget,
     ButtonWidget,
     CategoricalWidget,
@@ -71,6 +72,15 @@ if TYPE_CHECKING:
 WidgetVar = TypeVar("WidgetVar", bound=Widget)
 WidgetTypeVar = TypeVar("WidgetTypeVar", bound=type[Widget])
 _V = TypeVar("_V")
+
+
+def _strip_optional(annotation: Any) -> Any:
+    """Return `T` for `Optional[T]` (or `T | None`), otherwise `annotation`."""
+    if is_union(annotation):
+        args = [a for a in get_args(annotation) if a is not type(None)]
+        if len(args) == 1:
+            return args[0]
+    return annotation
 
 
 @overload
@@ -140,6 +150,7 @@ class EmptyWidget(ValuedContainerWidget[Any]):
     """
 
     _hidden_value = inspect.Parameter.empty
+    supports_none = True
 
     def get_value(self) -> Any:
         """Return value if one has been manually set... otherwise return Param.empty."""
@@ -175,6 +186,8 @@ class Password(ValueWidget[str]):
 @backend_widget
 class LiteralEvalLineEdit(ValueWidget[str]):
     """A one-line text editor that evaluates strings as python literals."""
+
+    supports_none = True
 
 
 @backend_widget
@@ -402,6 +415,8 @@ class FileEdit(ValuedContainerWidget[Union[Path, tuple[Path, ...], None]]):
         It should be a glob-style string, like ``'*.png'`` (this may be
         backend-specific)
     """
+
+    supports_none = True
 
     def __init__(
         self,
@@ -650,7 +665,8 @@ class ListEdit(ValuedContainerWidget[list[_V]]):
     value : Iterable, optional
         The starting value for the widget.
     nullable : bool
-        If `True`, the widget will accepts `None` as a valid value, by default `False`.
+        This widget can't hold `None`, even with `nullable=True`.  For one that can,
+        use [`OptionalEdit`][magicgui.widgets.OptionalEdit].
     options: dict, optional
         Widget options of child widgets.
     """
@@ -903,7 +919,8 @@ class TupleEdit(ValuedContainerWidget[tuple]):
     value : Iterable, optional
         The starting value for the widget.
     nullable : bool
-        If `True`, the widget will accepts `None` as a valid value, by default `False`.
+        This widget can't hold `None`, even with `nullable=True`.  For one that can,
+        use [`OptionalEdit`][magicgui.widgets.OptionalEdit].
     options: dict, optional
         Widget options of child widgets.
     """
@@ -997,6 +1014,193 @@ class TupleEdit(ValuedContainerWidget[tuple]):
             for w, v in zip(self._list, vals, strict=False):
                 w.value = v  # type: ignore
         self.changed.emit(self.value)
+
+
+# kwargs that configure the OptionalEdit container itself (all others go to `inner`)
+_OPTIONAL_EDIT_OWN_KWARGS = frozenset(
+    {
+        "name",
+        "annotation",
+        "label",
+        "description",
+        "tooltip",
+        "visible",
+        "enabled",
+        "gui_only",
+        "parent",
+        "backend_kwargs",
+        "bind",
+    }
+)
+
+
+@merge_super_sigs
+class OptionalEdit(ValuedContainerWidget[Union[_V, None]]):
+    """A widget for an optional value: an inner widget plus a "None" checkbox.
+
+    When the checkbox is checked, the value is `None` and the inner widget is
+    disabled. Otherwise the value is the inner widget's value. magicgui uses this
+    for every `T | None` input when the widget for `T` can't show `None` itself.
+
+    The inner widget's settings (the keys of its `options`, e.g. `min` and `max`)
+    can be read and set on the `OptionalEdit` itself, just as they can be passed to
+    it. Its other attributes are available on `inner`.
+
+    Parameters
+    ----------
+    value : Any, optional
+        The starting value. `None` (the default) checks the "None" checkbox.
+    inner_type : str or type, optional
+        Widget type of the inner widget. By default it is picked from `annotation`
+        (without the `None`), or from the type of `value`.
+    **kwargs : Any
+        Arguments for this container (`name`, `label`, `tooltip`, etc...). All other
+        arguments (e.g. `min`, `max`) are passed to the inner widget.
+    """
+
+    supports_none = True
+
+    def __init__(
+        self,
+        value: _V | _Undefined | None = Undefined,
+        *,
+        inner_type: str | type | None = None,
+        **kwargs: Any,
+    ) -> None:
+        kwargs.pop("widget_type", None)
+        kwargs.pop("nullable", None)
+        own_kwargs = {
+            k: kwargs.pop(k) for k in list(kwargs) if k in _OPTIONAL_EDIT_OWN_KWARGS
+        }
+
+        annotation = own_kwargs.get("annotation")
+        if get_origin(annotation) is Annotated:
+            # options in Annotated[...] have already been merged into kwargs
+            annotation = get_args(annotation)[0]
+        inner_annotation = _strip_optional(resolve_single_type(annotation))
+        inner_value = Undefined if value is None else value
+        if inner_type is None and inner_annotation in (None, inspect.Parameter.empty):
+            if inner_value is Undefined:
+                raise ValueError(
+                    "OptionalEdit needs an `annotation`, a non-None `value`, or "
+                    "an `inner_type`."
+                )
+            inner_annotation = type(inner_value)
+
+        try:
+            self.inner = create_widget(
+                value=inner_value,
+                annotation=inner_annotation,
+                widget_type=inner_type,
+                options={**kwargs, "nullable": False},
+            )
+        except Exception as e:
+            cls = getattr(inner_type, "__name__", inner_type) or "the widget"
+            val = "Undefined" if inner_value is Undefined else repr(inner_value)
+            e.add_note(
+                f"OptionalEdit failed to create {cls} for "
+                f"`{inspect.formatannotation(inner_annotation)}`, with value={val} "
+                "and nullable=False (value=Undefined means no starting value). "
+                "If that widget can show None itself, set `supports_none = True` "
+                "on its class; otherwise, it must accept value=Undefined, as "
+                "magicgui's own widgets do."
+            )
+            raise
+        is_none = value is None or value is Undefined
+        self.none_checkbox = CheckBox(text="None", value=is_none)
+        # so that the inner widget gets all the extra width (and checkboxes align)
+        use_app().get_obj("keep_natural_width")(self.none_checkbox.native)
+        self.inner.enabled = not is_none
+
+        own_kwargs["widgets"] = [self.inner, self.none_checkbox]
+        own_kwargs["layout"] = "horizontal"
+        own_kwargs["labels"] = False
+        super().__init__(nullable=True, **own_kwargs)
+        self.margins = (0, 0, 0, 0)
+        self.none_checkbox.changed.connect(self._on_none_toggled)
+        if isinstance(self.inner, (BaseValueWidget, BaseContainerWidget)):
+            self.inner.changed.connect(self._on_inner_changed)
+        # the inner widget's settings (e.g. `max`) that are accessed on this widget.
+        # Being set also marks the end of __init__ for __getattr__/__setattr__.
+        self._forwarded = frozenset(
+            k for k in self.inner.options if not hasattr(type(self), k)
+        )
+
+    def __getattr__(self, name: str) -> Any:
+        """Return the inner widget's setting `name` (e.g. `max`)."""
+        if "_forwarded" not in self.__dict__:
+            return super().__getattr__(name)
+        if name in self._forwarded:
+            return getattr(self.inner, name)
+        try:
+            return super().__getattr__(name)
+        except AttributeError:
+            if not name.startswith("_") and hasattr(self.inner, name):
+                raise AttributeError(self._use_inner_msg(name)) from None
+            raise
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        """Set the inner widget's setting `name` (e.g. `max`)."""
+        if "_forwarded" in self.__dict__ and not name.startswith("_"):
+            if name in self._forwarded:
+                setattr(self.inner, name, value)
+                return
+            if (
+                name not in self.__dict__
+                and not hasattr(type(self), name)
+                and hasattr(self.inner, name)
+            ):
+                raise AttributeError(self._use_inner_msg(name))
+        super().__setattr__(name, value)
+
+    def __dir__(self) -> list[str]:
+        """Include the inner widget's settings."""
+        return sorted({*super().__dir__(), *self.__dict__.get("_forwarded", ())})
+
+    def _use_inner_msg(self, name: str) -> str:
+        return (
+            f"{type(self).__name__!r} object has no attribute {name!r}. It is an "
+            f"attribute of the widget for the non-None value: use `.inner.{name}`"
+        )
+
+    def _on_none_toggled(self, is_none: bool) -> None:
+        self.inner.enabled = not is_none
+        self.changed.emit(self.value)
+
+    def _on_inner_changed(self, *_: Any) -> None:
+        if not self.none_checkbox.value:
+            self.changed.emit(self.value)
+
+    def get_value(self) -> _V | None:
+        """Return `None` if the "None" checkbox is checked, else the inner value."""
+        if self.none_checkbox.value:
+            return None
+        return cast("_V", self.inner.value)  # type: ignore [attr-defined]
+
+    def set_value(self, value: _V | None) -> None:
+        """Set the value: `None` checks the "None" checkbox."""
+        if value is None:
+            self.none_checkbox.value = True
+        else:
+            # inner first, so changed is emitted once (by inner or by the checkbox)
+            self.inner.value = value  # type: ignore [attr-defined]
+            self.none_checkbox.value = False
+
+    @property
+    def options(self) -> dict:
+        """Return options currently being used in this widget (and its inner)."""
+        return {**self.inner.options, **super().options}
+
+    def __repr__(self) -> str:
+        """Return string representation."""
+        try:
+            val = self.value if self._bound_value is Undefined else self._bound_value
+            return (
+                f"OptionalEdit(value={val!r}, "
+                f"inner={self.inner.widget_type}, name={self.name!r})"
+            )
+        except AttributeError:  # pragma: no cover
+            return "<Uninitialized OptionalEdit>"
 
 
 @backend_widget
