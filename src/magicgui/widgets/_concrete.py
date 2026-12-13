@@ -665,7 +665,8 @@ class ListEdit(ValuedContainerWidget[list[_V]]):
     value : Iterable, optional
         The starting value for the widget.
     nullable : bool
-        If `True`, the widget will accepts `None` as a valid value, by default `False`.
+        This widget can't hold `None`, even with `nullable=True`.  For one that can,
+        use [`OptionalEdit`][magicgui.widgets.OptionalEdit].
     options: dict, optional
         Widget options of child widgets.
     """
@@ -918,7 +919,8 @@ class TupleEdit(ValuedContainerWidget[tuple]):
     value : Iterable, optional
         The starting value for the widget.
     nullable : bool
-        If `True`, the widget will accepts `None` as a valid value, by default `False`.
+        This widget can't hold `None`, even with `nullable=True`.  For one that can,
+        use [`OptionalEdit`][magicgui.widgets.OptionalEdit].
     options: dict, optional
         Widget options of child widgets.
     """
