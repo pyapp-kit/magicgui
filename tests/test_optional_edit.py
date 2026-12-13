@@ -348,6 +348,17 @@ def test_optional_edit_direct() -> None:
         OptionalEdit()
 
 
+class _Fails(widgets.SpinBox):
+    def __init__(self, **kwargs: Any) -> None:
+        raise TypeError("boom")
+
+
+def test_inner_error_note() -> None:
+    with pytest.raises(TypeError, match="boom") as e:
+        OptionalEdit(annotation=int, inner_type=_Fails)
+    assert "supports_none" in e.value.__notes__[0]
+
+
 def test_repr_bound_to_self() -> None:
     assert repr(OptionalEdit(annotation=int, bind=lambda w: w))
 

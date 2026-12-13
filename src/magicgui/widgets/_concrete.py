@@ -1085,12 +1085,25 @@ class OptionalEdit(ValuedContainerWidget[Union[_V, None]]):
                 )
             inner_annotation = type(inner_value)
 
-        self.inner = create_widget(
-            value=inner_value,
-            annotation=inner_annotation,
-            widget_type=inner_type,
-            options={**kwargs, "nullable": False},
-        )
+        try:
+            self.inner = create_widget(
+                value=inner_value,
+                annotation=inner_annotation,
+                widget_type=inner_type,
+                options={**kwargs, "nullable": False},
+            )
+        except Exception as e:
+            cls = getattr(inner_type, "__name__", inner_type) or "the widget"
+            val = "Undefined" if inner_value is Undefined else repr(inner_value)
+            e.add_note(
+                f"OptionalEdit failed to create {cls} for "
+                f"`{inspect.formatannotation(inner_annotation)}`, with value={val} "
+                "and nullable=False (value=Undefined means no starting value). "
+                "If that widget can show None itself, set `supports_none = True` "
+                "on its class; otherwise, it must accept value=Undefined, as "
+                "magicgui's own widgets do."
+            )
+            raise
         is_none = value is None or value is Undefined
         self.none_checkbox = CheckBox(text="None", value=is_none)
         # so that the inner widget gets all the extra width (and checkboxes align)
