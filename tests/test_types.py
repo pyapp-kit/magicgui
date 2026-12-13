@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 from magicgui import magicgui, register_type, type_map, type_registered, types, widgets
+from magicgui.application import use_app
 from magicgui.type_map import TypeMap
 
 
@@ -280,3 +281,14 @@ def test_pep604_union_return_callback():
         callbacks = TypeMap.global_instance()._return_callbacks
         for key in (int, str, Union[int, str]):
             callbacks.pop(key, None)
+
+
+def test_create_widget_custom_widget_type():
+    """`widget_type` picks the class and must not be forwarded to its constructor."""
+
+    class MyEdit(widgets.bases.ValueWidget):
+        def __init__(self, **kwargs):
+            super().__init__(widget_type=use_app().get_obj("LineEdit"), **kwargs)
+
+    wdg = widgets.create_widget(annotation=str, widget_type=MyEdit)
+    assert isinstance(wdg, MyEdit)
