@@ -1179,8 +1179,9 @@ class OptionalEdit(ValuedContainerWidget[Union[_V, None]]):
     def __repr__(self) -> str:
         """Return string representation."""
         try:
+            val = self.value if self._bound_value is Undefined else self._bound_value
             return (
-                f"OptionalEdit(value={self.value!r}, "
+                f"OptionalEdit(value={val!r}, "
                 f"inner={self.inner.widget_type}, name={self.name!r})"
             )
         except AttributeError:  # pragma: no cover

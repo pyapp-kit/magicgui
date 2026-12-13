@@ -342,6 +342,10 @@ def test_optional_edit_direct() -> None:
         OptionalEdit()
 
 
+def test_repr_bound_to_self() -> None:
+    assert repr(OptionalEdit(annotation=int, bind=lambda w: w))
+
+
 def test_guiclass_optional_default_none() -> None:
     @guiclass
     class P:
