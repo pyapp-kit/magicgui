@@ -1,5 +1,103 @@
 # migration guide
 
+## v0.11.0 migration guide
+
+*Unreleased*
+
+Every input whose type is `T | None` now gets a widget that can actually hold
+`None`.  Before, most widgets ignored this, and your function received a made-up
+value instead (`0` for numbers, the string `"None"` for text), or the widget failed
+to build (e.g. `bool`, `date`, `list` and `tuple`).
+
+An input counts as `T | None` if it is annotated `T | None` (or `Optional[T]`).  For
+such inputs:
+
+- Widgets that can show `None` themselves are unchanged: `ComboBox` (enums,
+  `Literal`, `choices`), which has an empty choice, and `FileEdit` (`Path`), which
+  treats empty text as `None`.
+- All other widgets are put inside a new
+  [`OptionalEdit`][magicgui.widgets.OptionalEdit]: the widget for `T` plus a "None"
+  checkbox.  When the box is ticked, the value is `None`.
+- Parameters with a `bind` are unchanged, because the user never chooses their value.
+  This includes `ProgressBar` parameters, which are bound to the progress bar itself.
+
+!!! warning
+    magicgui also treats `x: int = None` as `x: int | None = None`.  That annotation
+    is invalid typing (type checkers reject it), and is accepted only so that older
+    code keeps working.  Don't use it: write `x: int | None = None`.
+
+To get the old widget back (without the checkbox), on both old and new versions of
+magicgui, either drop `| None` from the annotation (if the function can't take `None`
+anyway), or pass the option `nullable=False`:
+
+```python
+@magicgui(sigma={"nullable": False})
+def f(sigma: float | None = 1.0): ...
+```
+
+### Your function (and `changed` callbacks) can now receive `None`
+
+```python
+@magicgui
+def f(x: int | None = None, s: str | None = None): ...
+
+
+f()  # before: f(0, "None")   now: f(None, None)
+```
+
+If your function can't handle `None`, don't declare it: `Optional[T]` means "can be
+`None`", not "has a default".  A parameter like `size: Optional[float] = 512` now
+shows a "None" checkbox, and your function gets `None` if the user ticks it.
+
+The same goes for callbacks connected to the widget's `changed` signal: ticking the
+box emits `None`, and unticking it emits the widget's value again.
+
+### The widget for an optional input is an `OptionalEdit`
+
+For `x: int | None`, `gui.x` is now an `OptionalEdit`, and the `SpinBox` is
+`gui.x.inner`.
+
+- Settings of the inner widget (the keys of its `options`, e.g. `min`, `max` and
+  `step`) can be read and set on `gui.x` itself, as before: `gui.x.max = 10`.
+- Other attributes of the inner widget are on `gui.x.inner`.  Using them on `gui.x`
+  raises an `AttributeError` that says so.
+- `isinstance(gui.x, SpinBox)` is now `False`.  To support old and new versions of
+  magicgui, use `getattr(gui.x, "inner", gui.x)`.
+- `gui.x.native` is the native widget of the whole `OptionalEdit` (holding both the
+  inner widget and the checkbox).  The native widget of the `SpinBox` is
+  `gui.x.inner.native`.
+
+### `None` as a starting value makes an input optional
+
+`create_widget(value=None, annotation=int)` and `get_widget_class(None, int)` now
+return an `OptionalEdit`, because `None` is the starting value.  If you have no
+starting value, leave `value` out instead of passing `None`, e.g.
+`get_widget_class(annotation=int)`.
+
+Likewise, `nullable=True` used to be ignored by most widgets.  It now adds the "None"
+checkbox:
+
+```python
+create_widget(annotation=float, options={"nullable": True})  # OptionalEdit
+```
+
+If you used your own stand-in for `None` (such as `-1`), you can now use `None`
+itself.
+
+### Custom widgets that can show `None` themselves
+
+If you register or use a widget class for `T | None` that handles `None` itself when
+it is created with `nullable=True`, set the class attribute `supports_none = True`.
+Otherwise magicgui puts it inside an `OptionalEdit`:
+
+```python
+class MyNullableEdit(ValueWidget):
+    supports_none = True
+```
+
+Older versions of magicgui ignore this attribute, so you can add it without
+requiring a newer magicgui.
+
 ## v0.3.0 migration guide
 
 *October, 2021*
