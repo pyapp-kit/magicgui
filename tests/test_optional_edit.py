@@ -201,14 +201,22 @@ def test_signature_round_trip(value: Any) -> None:
     assert None in g.e.choices  # in-band null survives too
 
 
-def test_bound_value() -> None:
-    @magicgui(x={"bind": 7})
-    def f(x: Optional[int] = None) -> Optional[int]:
-        return x
+def test_bound_input_not_wrapped() -> None:
+    # the value of a bound parameter comes from `bind`, never from the user
+    @magicgui(x={"bind": 7}, y={"bind": lambda w: type(w).__name__})
+    def f(x: Optional[int] = None, y: Optional[int] = None) -> tuple:
+        return x, y
 
-    assert isinstance(f.x, OptionalEdit)
+    assert isinstance(f.x, widgets.SpinBox)
     assert not f.x.visible
-    assert f() == 7
+    assert f() == (7, "SpinBox")
+
+
+def test_optional_progress_bar() -> None:
+    # a `ProgressBar` parameter is bound to the progress bar itself
+    wdg = create_widget(value=None, annotation=Optional[widgets.ProgressBar])
+    assert isinstance(wdg, widgets.ProgressBar)
+    assert wdg.value is wdg
 
 
 class _ShowsNone(widgets.bases.ValuedContainerWidget):

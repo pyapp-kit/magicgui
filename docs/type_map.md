@@ -222,6 +222,11 @@ is disabled.  This is the same wherever a type is turned into a widget: function
 parameters, fields of a [`guiclass`][magicgui.experimental.guiclass], or
 [`create_widget`][magicgui.widgets.create_widget].
 
+The checkbox is there so that the user can choose `None`.  Values the user never
+chooses don't get one: return values, and parameters with a `bind`, whose value always
+comes from `bind`.  For example, a `pbar: ProgressBar | None = None` parameter still
+gets the progress bar itself (magicgui binds `ProgressBar` parameters to their widget).
+
 ```python
 from typing import Optional
 

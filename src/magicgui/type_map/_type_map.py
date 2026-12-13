@@ -392,11 +392,14 @@ class TypeMap:
         if not safe_issubclass(widget_class, widgets.bases.Widget):
             assert_protocol(widget_class, WidgetProtocol)
 
-        # an input for `T | None` needs a widget that can show `None`. If the widget
-        # for `T` can't do that itself, it goes inside an `OptionalEdit`.
+        # an input for `T | None` needs a widget that can show `None`, so the user can
+        # choose it. If the widget for `T` can't do that itself, it goes inside an
+        # `OptionalEdit`. The user never chooses a result, or the value of a bound
+        # parameter (it comes from `bind`), so those don't need one.
         if (
             options_.get("nullable")
             and not is_result
+            and options_.get("bind", Undefined) is Undefined
             and not getattr(widget_class, "supports_none", False)
         ):
             return widgets.OptionalEdit, {**options_, "inner_type": widget_class}
