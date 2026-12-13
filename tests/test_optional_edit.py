@@ -306,6 +306,29 @@ def test_none_checkbox() -> None:
     assert emitted == [0, 4, None, 2]
 
 
+class _ContainerWithValue(widgets.Container):
+    """A widget with a value that isn't a `ValueWidget`."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(widgets=[widgets.SpinBox(name="x")])
+
+    @property
+    def value(self) -> int:
+        return self.x.value
+
+    @value.setter
+    def value(self, value: int) -> None:
+        self.x.value = value
+
+
+def test_container_inner_changed() -> None:
+    wdg = OptionalEdit(value=1, inner_type=_ContainerWithValue)
+    emitted: list = []
+    wdg.changed.connect(emitted.append)
+    wdg.inner.x.value = 4
+    assert emitted == [4]
+
+
 def test_optional_edit_direct() -> None:
     wdg = OptionalEdit(value=3)
     assert isinstance(wdg.inner, widgets.SpinBox)

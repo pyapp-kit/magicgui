@@ -34,6 +34,7 @@ from magicgui._util import is_union, merge_super_sigs, safe_issubclass
 from magicgui.application import use_app
 from magicgui.types import ChoicesType, FileDialogMode, PathLike, Undefined, _Undefined
 from magicgui.widgets.bases import (
+    BaseContainerWidget,
     BaseValueWidget,
     ButtonWidget,
     CategoricalWidget,
@@ -1102,7 +1103,7 @@ class OptionalEdit(ValuedContainerWidget[Union[_V, None]]):
         super().__init__(nullable=True, **own_kwargs)
         self.margins = (0, 0, 0, 0)
         self.none_checkbox.changed.connect(self._on_none_toggled)
-        if isinstance(self.inner, BaseValueWidget):
+        if isinstance(self.inner, (BaseValueWidget, BaseContainerWidget)):
             self.inner.changed.connect(self._on_inner_changed)
         # the inner widget's settings (e.g. `max`) that are accessed on this widget.
         # Being set also marks the end of __init__ for __getattr__/__setattr__.
