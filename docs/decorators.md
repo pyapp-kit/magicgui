@@ -32,8 +32,21 @@ class Medium(Enum):
 
 
 # decorate your function with the @magicgui decorator
-@magicgui(call_button="calculate")
+@magicgui(call_button="calculate", degrees={"tooltip": "Use degrees for both angles."})
 def snells_law(aoi=30.0, n1=Medium.Glass, n2=Medium.Water, degrees=True):
+    """Calculate the angle of refraction.
+
+    Parameters
+    ----------
+    aoi : float
+        Angle of incidence measured from the normal.
+    n1 : Medium
+        Medium the light travels from.
+    n2 : Medium
+        Medium the light travels into.
+    degrees : bool
+        Whether the input and output angles are in degrees.
+    """
     aoi = math.radians(aoi) if degrees else aoi
     try:
         result = math.asin(n1.value * math.sin(aoi) / n2.value)
@@ -47,6 +60,27 @@ snells_law.show()  # leave open
 ```
 
 The object returned by the `magicgui` decorator is an instance of [`magicgui.widgets.FunctionGui`][magicgui.widgets.FunctionGui].  It can still be called like the original function, but it also knows how to present itself as a GUI.
+
+## Tooltips from Docstrings
+
+Run the example above and hover over the `aoi` input to see its description
+from the function's docstring. By default, `@magicgui` matches parameter names
+to widget names and uses each description as the widget's tooltip.
+The example uses NumPy style.
+Google-style docstrings and reStructuredText fields such as `:param aoi:`
+also work.
+
+To give a widget a shorter hint, pass a `tooltip` option for that parameter.
+The explicit tooltip for `degrees` takes precedence over its description.
+You can read both tooltips from the widgets.
+
+```python
+assert snells_law.aoi.tooltip == "Angle of incidence measured from the normal."
+assert snells_law.degrees.tooltip == "Use degrees for both angles."
+```
+
+Use `@magicgui(tooltips=False)` to skip extracting tooltips from the
+docstring. Any tooltips you supply explicitly still appear.
 
 ## Two-Way Data Binding
 

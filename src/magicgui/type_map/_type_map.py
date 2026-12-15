@@ -634,7 +634,9 @@ class TypeMap:
         labels : bool, optional
             Whether labels are shown in the widget. by default True
         tooltips : bool, optional
-            Whether tooltips are shown when hovering over widgets. by default True
+            Use parameter descriptions from the function's docstring as widget
+            tooltips. Defaults to `True`. Explicit widget tooltips take precedence
+            and still appear when `tooltips=False`.
         call_button : bool or str, optional
             If `True`, create an additional button that calls the original
             function when clicked.  If a `str`, set the button text. If None (the
@@ -835,7 +837,9 @@ class TypeMap:
         labels : bool, optional
             Whether labels are shown in the widget. by default True
         tooltips : bool, optional
-            Whether tooltips are shown when hovering over widgets. by default True
+            Use parameter descriptions from the function's docstring as widget
+            tooltips. Defaults to `True`. Explicit widget tooltips take precedence
+            and still appear when `tooltips=False`.
         call_button : bool or str, optional
             If `True`, create an additional button that calls the original
             function when clicked.  If a `str`, set the button text. If None (the
