@@ -102,7 +102,9 @@ class FunctionGui(Container, Generic[_P, _R]):
     labels : bool, optional
         Whether labels are shown in the widget. by default True
     tooltips : bool, optional
-        Whether tooltips are shown when hovering over widgets. by default True
+        Use parameter descriptions from the function's docstring as widget
+        tooltips. Defaults to `True`. Explicit widget tooltips take precedence
+        and still appear when `tooltips=False`.
     app : Application | str | None, optional
         A backend to use, by default `None` (use the default backend.)
     visible : bool, optional
