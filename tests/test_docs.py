@@ -71,3 +71,24 @@ def test_examples(fname, monkeypatch):
         if "waveform" in fname:
             type_map.TypeMap.global_instance()._type_defs.pop(int, None)
             type_map.TypeMap.global_instance()._type_defs.pop(float, None)
+
+
+def test_callable_example(monkeypatch):
+    monkeypatch.setattr(use_app(), "run", lambda: None)
+    script = EXAMPLES / "applications" / "callable.py"
+    example = runpy.run_path(str(script))["example"]
+    selector = example[0]
+    first, second = (f for f in selector.choices if f is not None)
+
+    for func in (second, first, None, second):
+        selector.value = func
+        if func is None:
+            assert list(example) == [selector]
+            continue
+
+        assert len(example) == 2  # the selector and a single function form
+        form = example[1]
+        results = []
+        form.called.connect(results.append)
+        form.call_button.native.click()
+        assert results == [func()]
