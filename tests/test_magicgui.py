@@ -2,7 +2,10 @@
 
 """Tests for `magicgui` package."""
 
+import copy
+import gc
 import inspect
+import weakref
 from enum import Enum
 from typing import NewType, Optional, Union
 from unittest.mock import Mock
@@ -546,6 +549,80 @@ def test_function_binding_multiple():
     assert a.method_0 is not a.method_1
     assert a.method_0.sigma.value == 1
     assert a.method_1.sigma.value == 2
+
+
+def test_bound_gui_lifetime():
+    class Owner:
+        @magicgui
+        def method(self, amount: int = 1):
+            return self, amount
+
+    owner = Owner()
+    owner_ref = weakref.ref(owner)
+    gui_ref = weakref.ref(owner.method)
+    owner.method.amount.value = 42
+    gc.collect()
+    assert owner.method is gui_ref()
+    assert owner.method() == (owner, 42)
+
+    # A copy of a bound GUI should still work without a separate owner reference.
+    copied = owner.method.copy()
+    del owner
+    gc.collect()
+    assert owner_ref() is not None
+    assert copied()[0] is owner_ref()
+
+    del copied
+    gc.collect()
+    assert owner_ref() is None
+    assert gui_ref() is None
+
+
+def test_bound_gui_on_removed_method():
+    class Owner:
+        @magicgui
+        def method(self):
+            return self
+
+    owner = Owner()
+    gui_ref = weakref.ref(owner.method)
+    del Owner.method
+    gc.collect()  # collect the descriptor, releasing the cached GUI
+    gc.collect()  # collect the GUI's own cycles
+    assert gui_ref() is None
+
+
+@pytest.mark.parametrize("clone", [copy.copy, copy.deepcopy])
+def test_bound_gui_on_copied_owner(clone):
+    class Owner:
+        @magicgui
+        def method(self):
+            return self
+
+    owner = Owner()
+    original = owner.method
+    other = clone(owner)
+    assert other.method() is other
+    assert owner.method is original
+    assert original() is owner
+
+
+def test_bound_gui_on_slotted_owner():
+    class Owner:
+        __slots__ = ()
+
+        @magicgui
+        def method(self):
+            return self
+
+    owner = Owner()
+    gui = owner.method
+    assert owner.method is gui
+    assert gui() is owner
+    ref = weakref.ref(gui)
+    del gui, owner
+    gc.collect()
+    assert ref() is None
 
 
 def test_call_count():
