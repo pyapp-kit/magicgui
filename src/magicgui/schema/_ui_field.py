@@ -444,6 +444,9 @@ class UiField(Generic[T]):
 
         value = value if value is not Undefined else self.get_default()  # type: ignore
         cls, kwargs = get_widget_class(value=value, annotation=self.type, options=opts)
+        # `None` means "no starting value": many widgets do not accept it as a value
+        if value is not Undefined and value is not None:
+            kwargs.setdefault("value", value)
         return cls(**kwargs)  # type: ignore
 
 
