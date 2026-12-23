@@ -5,7 +5,6 @@ The core `magicgui` decorator returns an instance of a FunctionGui widget.
 
 from __future__ import annotations
 
-import inspect
 import re
 from collections import deque
 from collections.abc import Callable
@@ -19,11 +18,13 @@ from typing import (
     TypeVar,
     cast,
 )
+from weakref import WeakKeyDictionary, WeakValueDictionary
 
 from psygnal import Signal
 
 from magicgui._type_resolution import resolve_single_type
 from magicgui.signature import MagicSignature, magic_signature
+from magicgui.types import Undefined
 from magicgui.widgets import Container, MainWindow, ProgressBar, PushButton
 
 if TYPE_CHECKING:
@@ -79,6 +80,19 @@ def _inject_tooltips_from_docstrings(
 _R = TypeVar("_R")
 _KT = TypeVar("_KT")
 _VT = TypeVar("_VT")
+
+
+class _MethodGuiCache:
+    """Per-instance GUIs must not travel with a copy of their owner."""
+
+    def __init__(self, owner: object = None) -> None:
+        self.owner_id = id(owner)
+        # Drop old GUIs if the class method is replaced, e.g. on reload.
+        self.guis = WeakKeyDictionary[FunctionGui, FunctionGui]()
+
+    def __reduce__(self) -> tuple[type, tuple[()]]:
+        # Rebuild lazily instead of trying to pickle native widgets.
+        return type(self), ()
 
 
 class FunctionGui(Container, Generic[_P, _R]):
@@ -211,7 +225,8 @@ class FunctionGui(Container, Generic[_P, _R]):
         self._param_options = param_options
         self._result_name = ""
         self._call_count: int = 0
-        self._bound_instances: dict[int, FunctionGui] = {}
+        self._bound_instances = WeakValueDictionary[int, FunctionGui]()
+        self._bound_self: object | None = None
 
         # a deque of Progressbars to be created by (possibly nested) tqdm_mgui iterators
         self._tqdm_pbars: deque[ProgressBar] = deque()
@@ -378,7 +393,7 @@ class FunctionGui(Container, Generic[_P, _R]):
 
     def copy(self) -> FunctionGui:
         """Return a copy of this FunctionGui."""
-        return FunctionGui(
+        gui = FunctionGui(
             function=self._function,
             call_button=self._call_button.text if self._call_button else None,
             layout=self.layout,
@@ -394,6 +409,18 @@ class FunctionGui(Container, Generic[_P, _R]):
             name=self.name,
             type_map=self._type_map,
         )
+        if self._bound_self is not None:
+            gui._bind_instance(self._bound_self)
+        return gui
+
+    def _bind_instance(self, obj: object) -> None:
+        # Bind after construction so typing.Annotated doesn't cache the instance
+        # as part of the parameter metadata.
+        self._bound_self = obj
+        first = cast("BaseValueWidget", self[0])
+        if first.name not in self._param_options and first._bound_value is Undefined:
+            first.bind(obj, call=False)
+            first.hide()
 
     def __get__(self, obj: object, objtype: type | None = None) -> FunctionGui:
         """Provide descriptor protocol.
@@ -427,22 +454,30 @@ class FunctionGui(Container, Generic[_P, _R]):
         """
         if obj is None:
             return self
-        obj_id = id(obj)
-        if obj_id not in self._bound_instances:
-            method = getattr(obj.__class__, self._function.__name__)
-            p0 = next(iter(inspect.signature(method).parameters))
-            prior, self._param_options = (
-                self._param_options,
-                {
-                    p0: {"bind": obj},
-                    **self._param_options,
-                },
-            )
-            try:
-                self._bound_instances[obj_id] = self.copy()
-            finally:
-                self._param_options = prior
-        return self._bound_instances[obj_id]
+        namespace = getattr(obj, "__dict__", None)
+        cache = None
+        if isinstance(namespace, dict):
+            # The instance owns the GUI so both can be collected together.
+            # A shallow copy of the instance needs its own cache.
+            cache = namespace.get("_magicgui_methods")
+            if "_magicgui_methods" not in namespace or (
+                isinstance(cache, _MethodGuiCache) and cache.owner_id != id(obj)
+            ):
+                cache = namespace["_magicgui_methods"] = _MethodGuiCache(obj)
+        if isinstance(cache, _MethodGuiCache):
+            if self not in cache.guis:
+                cache.guis[self] = self._copy_for_instance(obj)
+            return cache.guis[self]
+
+        # Without instance storage, reuse the GUI while it's in use.
+        if (gui := self._bound_instances.get(id(obj))) is None:
+            gui = self._bound_instances[id(obj)] = self._copy_for_instance(obj)
+        return gui
+
+    def _copy_for_instance(self, obj: object) -> FunctionGui:
+        gui = self.copy()
+        gui._bind_instance(obj)
+        return gui
 
     def __set__(self, obj: Any, value: Any) -> NoReturn:
         """Prevent setting a magicgui attribute."""
