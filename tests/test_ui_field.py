@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Annotated, NamedTuple, Optional
+from typing import Annotated, Literal, NamedTuple, Optional
 
 import pytest
 from typing_extensions import TypedDict
@@ -210,3 +210,98 @@ def test_resolved_type():
 
     f = UiField(type="int")
     assert f.resolved_type is int
+
+
+DEFAULTS = {"a": 5, "b": "x", "c": [1, 2], "d": "q"}
+
+
+def _dataclass_with_defaults():
+    @dataclass
+    class Foo:
+        a: int = 5
+        b: str = "x"
+        c: list[int] = field(default_factory=lambda: [1, 2])
+        d: Literal["p", "q"] = "q"
+
+    return Foo
+
+
+def _attrs_with_defaults():
+    attrs = pytest.importorskip("attrs")
+
+    @attrs.define
+    class Foo:
+        a: int = 5
+        b: str = "x"
+        c: list[int] = attrs.field(factory=lambda: [1, 2])
+        d: Literal["p", "q"] = "q"
+
+    return Foo
+
+
+def _pydantic_with_defaults():
+    pydantic = pytest.importorskip("pydantic")
+
+    class Foo(pydantic.BaseModel):
+        a: int = 5
+        b: str = "x"
+        c: list[int] = pydantic.Field(default_factory=lambda: [1, 2])
+        d: Literal["p", "q"] = "q"
+
+    return Foo
+
+
+def _named_tuple_with_defaults():
+    class Foo(NamedTuple):
+        a: int = 5
+        b: str = "x"
+        c: list[int] = [1, 2]  # noqa: RUF012
+        d: Literal["p", "q"] = "q"
+
+    return Foo
+
+
+@pytest.mark.parametrize(
+    "make_cls",
+    [
+        _dataclass_with_defaults,
+        _attrs_with_defaults,
+        _pydantic_with_defaults,
+        _named_tuple_with_defaults,
+    ],
+)
+def test_build_widget_class_defaults(make_cls):
+    """Building from a class shows the same values as from a default instance."""
+    cls = make_cls()
+    assert build_widget(cls).asdict() == DEFAULTS
+    assert build_widget(cls()).asdict() == DEFAULTS
+
+    # values on an instance take precedence over the defaults
+    values = {"a": 0, "b": "", "c": [], "d": "p"}
+    assert build_widget(cls(**values)).asdict() == values
+
+
+def test_build_widget_function_defaults():
+    def foo(a: int = 5, b: str = "x", *, d: Literal["p", "q"] = "q"): ...
+
+    assert build_widget(foo).asdict() == {"a": 5, "b": "x", "d": "q"}
+
+
+def test_build_widget_none_defaults():
+    """A default of None leaves the widget without a starting value."""
+
+    @dataclass
+    class Foo:
+        a: Optional[int] = None
+        b: list[int] = None  # type: ignore
+        c: str = None  # type: ignore
+
+    wdg = build_widget(Foo)
+    assert wdg.b.value == []
+    assert wdg.c.value == ""
+
+
+def test_create_widget_value():
+    ui_field = UiField(type=int, default=5)
+    assert ui_field.create_widget().value == 5
+    assert ui_field.create_widget(value=3).value == 3
