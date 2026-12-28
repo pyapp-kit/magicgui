@@ -173,8 +173,26 @@ class Password(ValueWidget[str]):
 
 
 @backend_widget
-class LiteralEvalLineEdit(ValueWidget[str]):
-    """A one-line text editor that evaluates strings as python literals."""
+class LiteralEvalLineEdit(ValueWidget[Any]):
+    """A one-line text editor that evaluates strings as Python literals.
+
+    While the text is incomplete or invalid, the value remains the last valid
+    literal (initially None) and no change is emitted.
+    """
+
+    _last_value: Any = None
+
+    def _on_value_change(self, value: Any = None) -> None:
+        try:
+            self._last_value = super().get_value()
+        except (SyntaxError, ValueError):
+            # Both backends notify us on every edit, including partial literals.
+            return
+        super()._on_value_change(self._last_value)
+
+    def get_value(self) -> Any:
+        """Return the last successfully evaluated literal."""
+        return self._last_value
 
 
 @backend_widget
