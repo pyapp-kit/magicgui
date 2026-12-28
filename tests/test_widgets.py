@@ -1248,3 +1248,34 @@ def test_ipynb_timer():
         assert len(single) == 1
     finally:
         use_app("qt")
+
+
+def test_literal_eval_line_edit(backend):
+    use_app(backend)
+    widget = widgets.LiteralEvalLineEdit(value=[1, 2], nullable=True)
+    assert widget.value == [1, 2]
+    changes = []
+    widget.changed.connect(changes.append)
+
+    def type_text(text):
+        if backend == "qt":
+            widget.native.setText(text)
+        else:
+            widget.native.value = text
+
+    type_text("[1, 2, 3]")
+    assert changes == [[1, 2, 3]]
+    assert widget.value == [1, 2, 3]
+
+    for text in ("[1, 2,", "invalid", ""):
+        type_text(text)
+        assert changes == [[1, 2, 3]]
+        assert widget.value == [1, 2, 3]
+
+    type_text("0")
+    assert changes == [[1, 2, 3], 0]
+    assert widget.value == 0
+
+    widget.value = None
+    assert changes == [[1, 2, 3], 0, None]
+    assert widget.value is None
